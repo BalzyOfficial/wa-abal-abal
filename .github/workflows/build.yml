@@ -1,0 +1,70 @@
+name: Ekstrak dan build APK
+on:
+  push:
+    paths: ['**.zip', '.github/workflows/auto-build.yml']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ekstrak zip
+        run: |
+          ZIP=$(ls *.zip | sort -V | tail -1)
+          unzip -q -o "$ZIP" -d "$RUNNER_TEMP/src"
+          PUB=$(find "$RUNNER_TEMP/src" -name pubspec.yaml -not -path '*/__MACOSX/*' | head -1)
+          test -n "$PUB" || { echo "pubspec.yaml tidak ada di $ZIP"; exit 1; }
+          echo "APP=$(dirname "$PUB")" >> "$GITHUB_ENV"
+
+      - uses: supabase/setup-cli@v1
+        if: env.SUPABASE_ACCESS_TOKEN != ''
+        with: {version: 2.0.0}
+      - name: Deploy fungsi push
+        if: env.SUPABASE_ACCESS_TOKEN != ''
+        working-directory: ${{ env.APP }}
+        env:
+          REF: aouxlfttnrntsxgpyqgm
+          SA: ${{ secrets.FCM_SERVICE_ACCOUNT }}
+          HOOK: ${{ secrets.WEBHOOK_SECRET }}
+        run: |
+          supabase secrets set "FCM_SERVICE_ACCOUNT=$(echo "$SA" | jq -c .)" "WEBHOOK_SECRET=$HOOK" --project-ref "$REF"
+          supabase functions deploy push --no-verify-jwt --project-ref "$REF"
+
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: subosito/flutter-action@v2
+        with: {flutter-version: '3.27.4'}
+
+      - name: Siapkan Android
+        working-directory: ${{ env.APP }}
+        run: |
+          flutter create --platforms=android --org com.example --project-name wa_clone .
+          grep -rl com.example.wa_clone android | xargs sed -i 's/com\.example\.wa_clone/com.chatwa.app/g'
+          sed -i 's/flutter.minSdkVersion/23/' android/app/build.gradle
+          sed -i 's/\(org.jetbrains.kotlin.android" version "\)[^"]*/\12.0.21/' android/settings.gradle
+          for p in INTERNET CAMERA RECORD_AUDIO MODIFY_AUDIO_SETTINGS POST_NOTIFICATIONS USE_FULL_SCREEN_INTENT; do
+            sed -i "/<application/i <uses-permission android:name=\"android.permission.$p\"/>" android/app/src/main/AndroidManifest.xml
+          done
+          echo '-keep class com.hiennv.flutter_callkit_incoming.** { *; }' > android/app/proguard-rules.pro
+
+      - name: Build APK
+        working-directory: ${{ env.APP }}
+        run: >
+          flutter build apk --release
+          --dart-define=SUPABASE_URL=https://aouxlfttnrntsxgpyqgm.supabase.co
+          --dart-define=SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFvdXhsZnR0bnJudHN4Z3B5cWdtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg3NzAzNjcsImV4cCI6MjExNDM0NjM2N30.vC1LI7a4FjrXEomyR_XixIADZcJTT-81vG4lubZys0w
+          --dart-define=API_KEY=AIzaSyBZdchuiuJUyRsfBQ_WroO-3wliAhih-Nw
+          --dart-define=APP_ID=1:1017887867105:android:719d204b1a17d4d420f7a0
+          --dart-define=SENDER_ID=1017887867105
+          --dart-define=PROJECT_ID=balzy-26b12
+          --dart-define=TURN_URL=${{ secrets.TURN_URL }}
+          --dart-define=TURN_USER=${{ secrets.TURN_USER }}
+          --dart-define=TURN_PASS=${{ secrets.TURN_PASS }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: ${{ env.APP }}/build/app/outputs/flutter-apk/app-release.apk
