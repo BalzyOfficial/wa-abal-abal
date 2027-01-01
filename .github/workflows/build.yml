@@ -56,6 +56,12 @@ jobs:
           echo '-keep class com.hiennv.flutter_callkit_incoming.** { *; }' > android/app/proguard-rules.pro
           printf '%s\n' '-dontwarn java.beans.**' '-dontwarn org.w3c.dom.bootstrap.**' '-dontwarn org.conscrypt.**' '-dontwarn org.bouncycastle.**' '-dontwarn org.openjsse.**' >> android/app/proguard-rules.pro
 
+      - name: Aktivitas untuk kunci sidik jari
+        working-directory: ${{ env.APP }}
+        run: |
+          F=$(find android/app/src/main -name MainActivity.kt)
+          sed -i 's/\bFlutterActivity\b/FlutterFragmentActivity/g' "$F"
+
       - name: Pasang nama dan logo
         working-directory: ${{ env.APP }}
         run: |
