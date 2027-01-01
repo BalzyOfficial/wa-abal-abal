@@ -56,6 +56,18 @@ jobs:
           echo '-keep class com.hiennv.flutter_callkit_incoming.** { *; }' > android/app/proguard-rules.pro
           printf '%s\n' '-dontwarn java.beans.**' '-dontwarn org.w3c.dom.bootstrap.**' '-dontwarn org.conscrypt.**' '-dontwarn org.bouncycastle.**' '-dontwarn org.openjsse.**' >> android/app/proguard-rules.pro
 
+      - name: Pasang nama dan logo
+        working-directory: ${{ env.APP }}
+        run: |
+          RES=android/app/src/main/res
+          I="$GITHUB_WORKSPACE/icon"
+          sed -i 's/android:label="[^"]*"/android:label="Nexa"/' android/app/src/main/AndroidManifest.xml
+          rm -f "$RES"/mipmap-*/ic_launcher.png
+          mkdir -p "$RES/mipmap-xxxhdpi" "$RES/mipmap-anydpi-v26" "$RES/drawable-xxxhdpi"
+          cp "$I/ic_launcher.png" "$RES/mipmap-xxxhdpi/"
+          cp "$I/ic_foreground.png" "$I/ic_background.png" "$RES/drawable-xxxhdpi/"
+          printf '%s' '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@drawable/ic_background"/><foreground android:drawable="@drawable/ic_foreground"/></adaptive-icon>' > "$RES/mipmap-anydpi-v26/ic_launcher.xml"
+
       - name: Build APK
         working-directory: ${{ env.APP }}
         run: >
