@@ -60,6 +60,7 @@ jobs:
         working-directory: ${{ env.APP }}
         run: >
           flutter build apk --release
+          --split-per-abi --target-platform android-arm,android-arm64
           --dart-define=SUPABASE_URL=https://aouxlfttnrntsxgpyqgm.supabase.co
           --dart-define=SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFvdXhsZnR0bnJudHN4Z3B5cWdtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg3NzAzNjcsImV4cCI6MjExNDM0NjM2N30.vC1LI7a4FjrXEomyR_XixIADZcJTT-81vG4lubZys0w
           --dart-define=API_KEY=AIzaSyBZdchuiuJUyRsfBQ_WroO-3wliAhih-Nw
@@ -72,5 +73,9 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: apk
-          path: ${{ env.APP }}/build/app/outputs/flutter-apk/app-release.apk
+          name: apk-arm64
+          path: ${{ env.APP }}/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-hp-lama-32bit
+          path: ${{ env.APP }}/build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
