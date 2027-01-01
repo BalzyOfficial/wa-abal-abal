@@ -1,7 +1,7 @@
 name: Ekstrak dan build APK
 on:
   push:
-    paths: ['**.zip', '.github/workflows/auto-build.yml']
+    paths: ['**.zip', '.github/workflows/build.yml']
   workflow_dispatch:
 jobs:
   build:
@@ -30,6 +30,11 @@ jobs:
           SA: ${{ secrets.FCM_SERVICE_ACCOUNT }}
           HOOK: ${{ secrets.WEBHOOK_SECRET }}
         run: |
+          if [ -z "$SA" ] || [ -z "$HOOK" ]; then
+            echo "::warning::FCM_SERVICE_ACCOUNT / WEBHOOK_SECRET kosong, deploy fungsi push dilewati"
+            exit 0
+          fi
+          test -f supabase/config.toml || supabase init
           supabase secrets set "FCM_SERVICE_ACCOUNT=$(echo "$SA" | jq -c .)" "WEBHOOK_SECRET=$HOOK" --project-ref "$REF"
           supabase functions deploy push --no-verify-jwt --project-ref "$REF"
 
