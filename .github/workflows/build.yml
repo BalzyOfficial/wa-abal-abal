@@ -68,6 +68,16 @@ jobs:
           cp "$I/ic_foreground.png" "$I/ic_background.png" "$RES/drawable-xxxhdpi/"
           printf '%s' '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@drawable/ic_background"/><foreground android:drawable="@drawable/ic_foreground"/></adaptive-icon>' > "$RES/mipmap-anydpi-v26/ic_launcher.xml"
 
+      - name: Splash pembuka
+        working-directory: ${{ env.APP }}
+        run: |
+          RES=android/app/src/main/res
+          cp "$GITHUB_WORKSPACE/icon/ic_launcher.png" "$RES/drawable-xxxhdpi/splash_logo.png"
+          for d in drawable drawable-v21; do
+            mkdir -p "$RES/$d"
+            printf '%s' '<layer-list xmlns:android="http://schemas.android.com/apk/res/android"><item android:drawable="@android:color/white"/><item><bitmap android:gravity="center" android:src="@drawable/splash_logo"/></item></layer-list>' > "$RES/$d/launch_background.xml"
+          done
+
       - name: Signing key tetap
         env:
           KS: ${{ secrets.ANDROID_KEYSTORE }}
