@@ -56,11 +56,30 @@ jobs:
           echo '-keep class com.hiennv.flutter_callkit_incoming.** { *; }' > android/app/proguard-rules.pro
           printf '%s\n' '-dontwarn java.beans.**' '-dontwarn org.w3c.dom.bootstrap.**' '-dontwarn org.conscrypt.**' '-dontwarn org.bouncycastle.**' '-dontwarn org.openjsse.**' >> android/app/proguard-rules.pro
 
-      - name: Aktivitas untuk kunci sidik jari
+      - name: Aktivitas (sidik jari dan anti screenshot)
         working-directory: ${{ env.APP }}
         run: |
           F=$(find android/app/src/main -name MainActivity.kt)
-          sed -i 's/\bFlutterActivity\b/FlutterFragmentActivity/g' "$F"
+          PKG=$(grep -m1 '^package' "$F")
+          cat > "$F" <<EOF
+          $PKG
+
+          import android.view.WindowManager
+          import io.flutter.embedding.android.FlutterFragmentActivity
+          import io.flutter.embedding.engine.FlutterEngine
+          import io.flutter.plugin.common.MethodChannel
+
+          class MainActivity : FlutterFragmentActivity() {
+              override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+                  super.configureFlutterEngine(flutterEngine)
+                  MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nexa/secure").setMethodCallHandler { call, result ->
+                      if (call.arguments == true) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                      else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                      result.success(null)
+                  }
+              }
+          }
+          EOF
 
       - name: Pasang nama dan logo
         working-directory: ${{ env.APP }}
