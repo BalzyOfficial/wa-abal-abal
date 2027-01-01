@@ -54,6 +54,7 @@ jobs:
             sed -i "/<application/i <uses-permission android:name=\"android.permission.$p\"/>" android/app/src/main/AndroidManifest.xml
           done
           echo '-keep class com.hiennv.flutter_callkit_incoming.** { *; }' > android/app/proguard-rules.pro
+          printf '%s\n' '-dontwarn java.beans.**' '-dontwarn org.w3c.dom.bootstrap.**' >> android/app/proguard-rules.pro
 
       - name: Build APK
         working-directory: ${{ env.APP }}
