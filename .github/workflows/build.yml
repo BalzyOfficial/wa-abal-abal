@@ -53,6 +53,8 @@ jobs:
           for p in INTERNET CAMERA RECORD_AUDIO MODIFY_AUDIO_SETTINGS POST_NOTIFICATIONS USE_FULL_SCREEN_INTENT FOREGROUND_SERVICE FOREGROUND_SERVICE_MICROPHONE FOREGROUND_SERVICE_CAMERA WAKE_LOCK ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do
             sed -i "/<application/i <uses-permission android:name=\"android.permission.$p\"/>" android/app/src/main/AndroidManifest.xml
           done
+          # pemindai QR memakai model dari Google Play Services supaya APK tetap kecil
+          echo 'dev.steenbakker.mobile_scanner.useUnbundled=true' >> android/gradle.properties
           echo '-keep class com.hiennv.flutter_callkit_incoming.** { *; }' > android/app/proguard-rules.pro
           echo '-keep class com.dexterous.** { *; }' >> android/app/proguard-rules.pro
           # dibutuhkan notifikasi dengan tombol Balas
