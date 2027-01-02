@@ -50,7 +50,7 @@ jobs:
           grep -rl com.example.wa_clone android | xargs sed -i 's/com\.example\.wa_clone/com.chatwa.app/g'
           sed -i 's/flutter.minSdkVersion/23/' android/app/build.gradle
           sed -i 's/\(org.jetbrains.kotlin.android" version "\)[^"]*/\12.0.21/' android/settings.gradle
-          for p in INTERNET CAMERA RECORD_AUDIO MODIFY_AUDIO_SETTINGS POST_NOTIFICATIONS USE_FULL_SCREEN_INTENT; do
+          for p in INTERNET CAMERA RECORD_AUDIO MODIFY_AUDIO_SETTINGS POST_NOTIFICATIONS USE_FULL_SCREEN_INTENT FOREGROUND_SERVICE FOREGROUND_SERVICE_MICROPHONE FOREGROUND_SERVICE_CAMERA WAKE_LOCK; do
             sed -i "/<application/i <uses-permission android:name=\"android.permission.$p\"/>" android/app/src/main/AndroidManifest.xml
           done
           echo '-keep class com.hiennv.flutter_callkit_incoming.** { *; }' > android/app/proguard-rules.pro
@@ -64,7 +64,9 @@ jobs:
           cat > "$F" <<EOF
           $PKG
 
+          import android.content.Intent
           import android.view.WindowManager
+          import androidx.core.content.ContextCompat
           import io.flutter.embedding.android.FlutterFragmentActivity
           import io.flutter.embedding.engine.FlutterEngine
           import io.flutter.plugin.common.MethodChannel
@@ -77,9 +79,86 @@ jobs:
                       else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                       result.success(null)
                   }
+                  MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nexa/call").setMethodCallHandler { call, result ->
+                      val service = Intent(this, CallService::class.java)
+                      if (call.method == "start") {
+                          service.putExtra("video", call.arguments == true)
+                          window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON.takeIf { call.arguments == true } ?: 0)
+                          ContextCompat.startForegroundService(this, service)
+                      } else {
+                          window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                          stopService(service)
+                      }
+                      result.success(null)
+                  }
               }
           }
           EOF
+          cat > "$(dirname "$F")/CallService.kt" <<EOF
+          $PKG
+
+          import android.app.Notification
+          import android.app.NotificationChannel
+          import android.app.NotificationManager
+          import android.app.PendingIntent
+          import android.app.Service
+          import android.content.Context
+          import android.content.Intent
+          import android.content.pm.ServiceInfo
+          import android.net.wifi.WifiManager
+          import android.os.Build
+          import android.os.IBinder
+          import android.os.PowerManager
+          import androidx.core.app.NotificationCompat
+
+          class CallService : Service() {
+              private var wake: PowerManager.WakeLock? = null
+              private var wifi: WifiManager.WifiLock? = null
+
+              override fun onBind(intent: Intent?): IBinder? = null
+
+              override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+                  if (Build.VERSION.SDK_INT >= 26) {
+                      getSystemService(NotificationManager::class.java).createNotificationChannel(
+                          NotificationChannel("call", "Panggilan berlangsung", NotificationManager.IMPORTANCE_LOW))
+                  }
+                  val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
+                  val note: Notification = NotificationCompat.Builder(this, "call")
+                      .setContentTitle("Panggilan berlangsung")
+                      .setContentText("Ketuk untuk kembali")
+                      .setSmallIcon(android.R.drawable.sym_action_call)
+                      .setOngoing(true)
+                      .setContentIntent(open)
+                      .build()
+                  try {
+                      if (Build.VERSION.SDK_INT >= 30) {
+                          var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                          if (intent?.getBooleanExtra("video", false) == true) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+                          startForeground(7, note, type)
+                      } else {
+                          startForeground(7, note)
+                      }
+                  } catch (e: Exception) {
+                      stopSelf()
+                      return START_NOT_STICKY
+                  }
+                  if (wake == null) {
+                      wake = (getSystemService(Context.POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "nexa:call").apply { acquire(24 * 60 * 60 * 1000L) }
+                      wifi = (applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "nexa:call").apply { acquire() }
+                  }
+                  return START_NOT_STICKY
+              }
+
+              override fun onTaskRemoved(rootIntent: Intent?) = stopSelf()
+
+              override fun onDestroy() {
+                  wake?.let { if (it.isHeld) it.release() }
+                  wifi?.let { if (it.isHeld) it.release() }
+                  super.onDestroy()
+              }
+          }
+          EOF
+          sed -i '/<\/application>/i <service android:name=".CallService" android:exported="false" android:foregroundServiceType="microphone|camera"/>' android/app/src/main/AndroidManifest.xml
 
       - name: Pasang nama dan logo
         working-directory: ${{ env.APP }}
