@@ -50,10 +50,14 @@ jobs:
           grep -rl com.example.wa_clone android | xargs sed -i 's/com\.example\.wa_clone/com.chatwa.app/g'
           sed -i 's/flutter.minSdkVersion/23/' android/app/build.gradle
           sed -i 's/\(org.jetbrains.kotlin.android" version "\)[^"]*/\12.0.21/' android/settings.gradle
-          for p in INTERNET CAMERA RECORD_AUDIO MODIFY_AUDIO_SETTINGS POST_NOTIFICATIONS USE_FULL_SCREEN_INTENT FOREGROUND_SERVICE FOREGROUND_SERVICE_MICROPHONE FOREGROUND_SERVICE_CAMERA WAKE_LOCK; do
+          for p in INTERNET CAMERA RECORD_AUDIO MODIFY_AUDIO_SETTINGS POST_NOTIFICATIONS USE_FULL_SCREEN_INTENT FOREGROUND_SERVICE FOREGROUND_SERVICE_MICROPHONE FOREGROUND_SERVICE_CAMERA WAKE_LOCK ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do
             sed -i "/<application/i <uses-permission android:name=\"android.permission.$p\"/>" android/app/src/main/AndroidManifest.xml
           done
           echo '-keep class com.hiennv.flutter_callkit_incoming.** { *; }' > android/app/proguard-rules.pro
+          echo '-keep class com.dexterous.** { *; }' >> android/app/proguard-rules.pro
+          # dibutuhkan notifikasi dengan tombol Balas
+          printf '%s\n' 'android { compileOptions { coreLibraryDesugaringEnabled true } }' "dependencies { coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4' }" >> android/app/build.gradle
+          sed -i '/<\/application>/i <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver"/>' android/app/src/main/AndroidManifest.xml
           printf '%s\n' '-dontwarn java.beans.**' '-dontwarn org.w3c.dom.bootstrap.**' '-dontwarn org.conscrypt.**' '-dontwarn org.bouncycastle.**' '-dontwarn org.openjsse.**' >> android/app/proguard-rules.pro
 
       - name: Aktivitas (sidik jari dan anti screenshot)
