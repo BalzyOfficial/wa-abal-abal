@@ -87,8 +87,9 @@ jobs:
               override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
                   super.configureFlutterEngine(flutterEngine)
                   MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nexa/secure").setMethodCallHandler { call, result ->
-                      if (call.arguments == true) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                      else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                      val flag = if (call.method == "awake") WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON else WindowManager.LayoutParams.FLAG_SECURE
+                      if (call.arguments == true) window.addFlags(flag)
+                      else window.clearFlags(flag)
                       result.success(null)
                   }
                   MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nexa/install").setMethodCallHandler { call, result ->
