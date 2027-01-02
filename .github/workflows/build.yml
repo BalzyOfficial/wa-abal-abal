@@ -6,6 +6,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions: {contents: write}
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
     steps:
@@ -50,7 +51,7 @@ jobs:
           grep -rl com.example.wa_clone android | xargs sed -i 's/com\.example\.wa_clone/com.chatwa.app/g'
           sed -i 's/flutter.minSdkVersion/23/' android/app/build.gradle
           sed -i 's/\(org.jetbrains.kotlin.android" version "\)[^"]*/\12.0.21/' android/settings.gradle
-          for p in INTERNET CAMERA RECORD_AUDIO MODIFY_AUDIO_SETTINGS POST_NOTIFICATIONS USE_FULL_SCREEN_INTENT FOREGROUND_SERVICE FOREGROUND_SERVICE_MICROPHONE FOREGROUND_SERVICE_CAMERA WAKE_LOCK ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do
+          for p in INTERNET CAMERA RECORD_AUDIO MODIFY_AUDIO_SETTINGS POST_NOTIFICATIONS USE_FULL_SCREEN_INTENT FOREGROUND_SERVICE FOREGROUND_SERVICE_MICROPHONE FOREGROUND_SERVICE_CAMERA WAKE_LOCK ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION REQUEST_INSTALL_PACKAGES; do
             sed -i "/<application/i <uses-permission android:name=\"android.permission.$p\"/>" android/app/src/main/AndroidManifest.xml
           done
           # simpan ke galeri di Android 10 ke bawah
@@ -75,6 +76,8 @@ jobs:
 
           import android.content.Intent
           import android.view.WindowManager
+          import androidx.core.content.FileProvider
+          import java.io.File
           import androidx.core.content.ContextCompat
           import io.flutter.embedding.android.FlutterFragmentActivity
           import io.flutter.embedding.engine.FlutterEngine
@@ -87,6 +90,17 @@ jobs:
                       if (call.arguments == true) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                       else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                       result.success(null)
+                  }
+                  MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nexa/install").setMethodCallHandler { call, result ->
+                      try {
+                          val uri = FileProvider.getUriForFile(this, packageName + ".update", File(call.arguments as String))
+                          startActivity(Intent(Intent.ACTION_VIEW)
+                              .setDataAndType(uri, "application/vnd.android.package-archive")
+                              .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+                          result.success(null)
+                      } catch (e: Exception) {
+                          result.error("install", e.message, null)
+                      }
                   }
                   MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nexa/call").setMethodCallHandler { call, result ->
                       val service = Intent(this, CallService::class.java)
@@ -103,6 +117,15 @@ jobs:
               }
           }
           EOF
+          # pemasang pembaruan
+          cat > "$(dirname "$F")/UpdateProvider.kt" <<EOF
+          $PKG
+
+          class UpdateProvider : androidx.core.content.FileProvider()
+          EOF
+          mkdir -p android/app/src/main/res/xml
+          echo '<paths><cache-path name="update" path="."/></paths>' > android/app/src/main/res/xml/update_paths.xml
+          sed -i '/<\/application>/i <provider android:name=".UpdateProvider" android:authorities="${applicationId}.update" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths"/></provider>' android/app/src/main/AndroidManifest.xml
           cat > "$(dirname "$F")/CallService.kt" <<EOF
           $PKG
 
@@ -206,6 +229,8 @@ jobs:
         working-directory: ${{ env.APP }}
         run: >
           flutter build apk --release
+          --build-number=${{ github.run_number }}
+          --dart-define=BUILD_NUMBER=${{ github.run_number }}
           --split-per-abi --target-platform android-arm,android-arm64
           --dart-define=SUPABASE_URL=https://aouxlfttnrntsxgpyqgm.supabase.co
           --dart-define=SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFvdXhsZnR0bnJudHN4Z3B5cWdtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg3NzAzNjcsImV4cCI6MjExNDM0NjM2N30.vC1LI7a4FjrXEomyR_XixIADZcJTT-81vG4lubZys0w
@@ -225,3 +250,21 @@ jobs:
         with:
           name: apk-hp-lama-32bit
           path: ${{ env.APP }}/build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+
+      # dipakai fitur pembaruan di dalam aplikasi
+      - name: Terbitkan rilis
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KS: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          if [ -z "$KS" ]; then
+            echo "::warning::Tanpa ANDROID_KEYSTORE rilis dilewati (APK tidak bisa menimpa versi lama)"
+            exit 0
+          fi
+          OUT="$APP/build/app/outputs/flutter-apk"
+          cp "$OUT/app-arm64-v8a-release.apk" "$RUNNER_TEMP/nexa-arm64.apk"
+          cp "$OUT/app-armeabi-v7a-release.apk" "$RUNNER_TEMP/nexa-arm32.apk"
+          NOTES=$(git log -1 --pretty=%s)
+          gh release create "v$GITHUB_RUN_NUMBER" --title "Nexa build $GITHUB_RUN_NUMBER" --notes "$NOTES" "$RUNNER_TEMP/nexa-arm64.apk" "$RUNNER_TEMP/nexa-arm32.apk" \
+            || gh release upload "v$GITHUB_RUN_NUMBER" --clobber "$RUNNER_TEMP/nexa-arm64.apk" "$RUNNER_TEMP/nexa-arm32.apk"
